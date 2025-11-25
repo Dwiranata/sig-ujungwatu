@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIG Desa Ujungwatu - Secure Access</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root { --primary: #27ae60; --dark: #2c3e50; --bg: #f4f6f8; }
+        body { margin: 0; padding: 0; font-family: 'Inter', sans-serif; background: var(--bg); height: 100vh; overflow: hidden; }
+
+        /* =========================================
+           1. HALAMAN LOGIN & REGISTER (AUTH LAYER)
+           ========================================= */
+        #auth-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, var(--dark) 0%, #1a252f 100%);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 9999; /* Paling atas */
+        }
+
+        .auth-card {
+            background: white; width: 350px; padding: 30px; border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3); text-align: center;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        .auth-logo { font-size: 40px; color: var(--primary); margin-bottom: 10px; }
+        .auth-title { margin: 0 0 5px; color: var(--dark); }
+        .auth-desc { font-size: 13px; color: #777; margin-bottom: 25px; }
+
+        .form-group { margin-bottom: 15px; text-align: left; }
+        .form-group label { font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px; }
+        .form-input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; outline: none; }
+        .form-input:focus { border-color: var(--primary); }
+
+        .btn-primary { width: 100%; background: var(--primary); color: white; padding: 10px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 10px; transition: 0.2s; }
+        .btn-primary:hover { background: #219150; }
+
+        .switch-link { margin-top: 15px; font-size: 12px; color: #666; }
+        .switch-link a { color: var(--primary); text-decoration: none; font-weight: bold; cursor: pointer; }
+
+        .error-msg { color: #c0392b; font-size: 12px; margin-bottom: 10px; display: none; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* =========================================
+           2. APLIKASI UTAMA (APP LAYER - Hidden Default)
+           ========================================= */
+        #app-layer {
+            display: none; /* Sembunyi saat awal */
+            height: 100vh; flex-direction: column;
+        }
+
+        /* --- Style Peta & Sidebar (Dari kode sebelumnya) --- */
+        .navbar { background: var(--dark); color: white; padding: 0 20px; height: 50px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; }
+        .main-container { display: flex; flex: 1; height: calc(100vh - 50px); }
+        .map-container { flex: 3; position: relative; background: #fff; }
+        #map { height: 100%; width: 100%; } 
+        .sidebar { flex: 1; background: #f8f9fa; border-left: 1px solid #ddd; display: flex; flex-direction: column; min-width: 300px; }
+        
+        /* Tools Peta */
+        .floating-tools { position: absolute; top: 20px; left: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; }
+        .tool-btn { background: white; border: 1px solid #ccc; padding: 8px 12px; border-radius: 30px; cursor: pointer; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        .tool-btn.active { background: var(--dark); color: white; }
+        .status-bar { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--dark); color: white; padding: 8px 20px; border-radius: 20px; z-index: 1000; font-size: 12px; display: none; align-items: center; gap: 10px; }
+        .btn-finish { background: var(--primary); border: none; color: white; padding: 4px 12px; border-radius: 12px; margin-left: 10px; cursor: pointer; }
+        
+        /* Sidebar Elements */
+        .sidebar-search { padding: 15px; background: white; border-bottom: 1px solid #eee; }
+        .search-wrapper input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .tabs { display: flex; background: white; border-bottom: 1px solid #eee; }
+        .tab-btn { flex: 1; padding: 10px; border: none; background: white; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+        .list-content { flex: 1; overflow-y: auto; padding: 10px; }
+        .data-card { background: white; padding: 10px; margin-bottom: 5px; border-left: 4px solid #ddd; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; }
+        .type-point { border-left-color: var(--secondary); }
+        .type-line { border-left-color: #e67e22; }
+        .type-polygon { border-left-color: var(--primary); }
+
+        /* Tombol Logout */
+        .btn-logout { background: #c0392b; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; margin-left: 10px; font-weight: bold; }
+        
+        /* Popup Form */
+        .form-popup input, .form-popup select { width: 100%; margin: 5px 0 10px; padding: 8px; border: 1px solid #ddd; box-sizing: border-box; }
+        .form-popup button { width: 100%; padding: 8px; background: var(--primary); color: white; border: none; cursor: pointer; }
+
+    </style>
+</head>
+<body>
+
+    <div id="auth-layer">
+        
+        <div class="auth-card" id="login-box">
+            <div class="auth-logo"><i class="fa-solid fa-map-location-dot"></i></div>
+            <h2 class="auth-title">Masuk SIG</h2>
+            <p class="auth-desc">Sistem Informasi Geografis Desa Ujungwatu</p>
+            
+            <div id="loginError" class="error-msg">Username atau Password salah!</div>
+
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="loginUser" class="form-input" placeholder="Masukkan username">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="loginPass" class="form-input" placeholder="Masukkan password">
+            </div>
+            
+            <button class="btn-primary" onclick="handleLogin()">MASUK</button>
+            
+            <div class="switch-link">
+                Belum punya akun? <a onclick="showRegister()">Daftar disini</a>
+            </div>
+        </div>
+
+        <div class="auth-card" id="register-box" style="display: none;">
+            <div class="auth-logo"><i class="fa-solid fa-user-plus"></i></div>
+            <h2 class="auth-title">Daftar Akun</h2>
+            <p class="auth-desc">Buat akun baru untuk mengakses peta.</p>
+            
+            <div class="form-group">
+                <label>Username Baru</label>
+                <input type="text" id="regUser" class="form-input" placeholder="Buat username">
+            </div>
+            <div class="form-group">
+                <label>Password Baru</label>
+                <input type="password" id="regPass" class="form-input" placeholder="Buat password">
+            </div>
+            
+            <button class="btn-primary" onclick="handleRegister()">DAFTAR SEKARANG</button>
+            
+            <div class="switch-link">
+                Sudah punya akun? <a onclick="showLogin()">Masuk disini</a>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="app-layer">
+        
+        <nav class="navbar">
+            <h1 style="font-size: 16px; display: flex; align-items: center; gap: 10px;">
+                <i class="fa-solid fa-layer-group"></i> SIG UJUNGWATU 
+                <span id="userBadge" style="font-size: 11px; background: #444; padding: 2px 8px; border-radius: 10px; font-weight: normal;"></span>
+            </h1>
+            <div>
+                <button class="btn-logout" onclick="handleLogout()"><i class="fa-solid fa-right-from-bracket"></i> Keluar</button>
+            </div>
+        </nav>
+
+        <div class="main-container">
+            <div class="map-container">
+                <div class="floating-tools">
+                    <button class="tool-btn" onclick="setMode('point')" id="btnPoint"><i class="fa-solid fa-map-pin"></i> Titik</button>
+                    <button class="tool-btn" onclick="setMode('line')" id="btnLine"><i class="fa-solid fa-road"></i> Jalan</button>
+                    <button class="tool-btn" onclick="setMode('polygon')" id="btnPoly"><i class="fa-solid fa-vector-square"></i> Lahan</button>
+                </div>
+                <div id="drawingStatus" class="status-bar">
+                    <span><i class="fa-solid fa-pencil"></i> Menggambar...</span>
+                    <button class="btn-finish" onclick="finishDrawing()">SELESAI</button>
+                </div>
+                <div id="map"></div>
+            </div>
+
+            <div class="sidebar">
+                <div class="sidebar-search">
+                    <div class="search-wrapper">
+                        <input type="text" id="globalSearch" placeholder="Cari lokasi..." onkeyup="updateSidebarList()">
+                    </div>
+                </div>
+                <div class="tabs">
+                    <button class="tab-btn active" onclick="setFilter('all', this)">All</button>
+                    <button class="tab-btn" onclick="setFilter('point', this)"><i class="fa-solid fa-map-pin"></i></button>
+                    <button class="tab-btn" onclick="setFilter('line', this)"><i class="fa-solid fa-road"></i></button>
+                    <button class="tab-btn" onclick="setFilter('polygon', this)"><i class="fa-solid fa-vector-square"></i></button>
+                </div>
+                <div class="list-content" id="listContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // ==========================================
+        // BAGIAN 1: SISTEM AUTH (LOGIN/REGIS)
+        // ==========================================
+        
+        // Cek sesi saat website dibuka
+        window.onload = function() {
+            const activeUser = localStorage.getItem('sig_active_user');
+            if(activeUser) {
+                showApp(activeUser);
+            }
+        };
+
+        function showRegister() {
+            document.getElementById('login-box').style.display = 'none';
+            document.getElementById('register-box').style.display = 'block';
+        }
+
+        function showLogin() {
+            document.getElementById('register-box').style.display = 'none';
+            document.getElementById('login-box').style.display = 'block';
+        }
+
+        function handleRegister() {
+            const u = document.getElementById('regUser').value;
+            const p = document.getElementById('regPass').value;
+
+            if(!u || !p) return alert("Isi username dan password!");
+
+            // Ambil data user lama dari LocalStorage
+            let users = JSON.parse(localStorage.getItem('sig_users')) || [];
+            
+            // Cek duplikat
+            if(users.find(user => user.username === u)) {
+                alert("Username sudah terpakai!");
+                return;
+            }
+
+            // Simpan User Baru
+            users.push({ username: u, password: p });
+            localStorage.setItem('sig_users', JSON.stringify(users));
+            
+            alert("Registrasi Berhasil! Silakan Login.");
+            showLogin();
+        }
+
+        function handleLogin() {
+            const u = document.getElementById('loginUser').value;
+            const p = document.getElementById('loginPass').value;
+            const errorMsg = document.getElementById('loginError');
+
+            let users = JSON.parse(localStorage.getItem('sig_users')) || [];
+            
+            // Validasi (Cek apakah user & pass cocok)
+            const validUser = users.find(user => user.username === u && user.password === p);
+
+            if(validUser) {
+                // Login Sukses
+                localStorage.setItem('sig_active_user', u); // Set Sesi
+                showApp(u);
+            } else {
+                // Login Gagal
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        function handleLogout() {
+            if(confirm("Yakin ingin keluar?")) {
+                localStorage.removeItem('sig_active_user');
+                location.reload(); // Refresh halaman ke login
+            }
+        }
+
+        function showApp(username) {
+            document.getElementById('auth-layer').style.display = 'none';
+            document.getElementById('app-layer').style.display = 'flex';
+            document.getElementById('userBadge').innerText = "User: " + username;
+            
+            // PENTING: Leaflet butuh resize saat container muncul dari display:none
+            setTimeout(() => {
+                map.invalidateSize();
+                renderMap(); // Render ulang peta
+            }, 100);
+        }
+
+
+        // ==========================================
+        // BAGIAN 2: SISTEM GIS (PETA & LOGIC)
+        // ==========================================
+        
+        const map = L.map('map', { zoomControl: false }).setView([-6.425, 110.935], 14);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+        // Masking & Batas Desa
+        const worldMask = [[90, -180], [90, 180], [-90, 180], [-90, -180]];
+        const desaCoords = [[-6.410552, 110.967528], [-6.406358, 110.918811], [-6.406478, 110.914229], [-6.431043, 110.896623], [-6.442307, 110.945340], [-6.410552, 110.967528]];
+
+        L.polygon([worldMask, desaCoords], { color: 'transparent', fillColor: '#ffffff', fillOpacity: 1, interactive: false, zIndexOffset: 1000 }).addTo(map);
+        const boundary = L.polyline(desaCoords, { color: '#2c3e50', weight: 3, dashArray: '10, 5' }).addTo(map);
+        map.fitBounds(boundary.getBounds());
+        map.setMaxBounds(boundary.getBounds().pad(0.5));
+        map.setMinZoom(13);
+
+        // Data & Logic
+        const defaultData = [
+            { id: 1, nama: "Balai Desa", tipe: "point", kategori: "Pemerintahan", coords: [-6.425, 110.935] },
+            { id: 2, nama: "Jl. Poros Utama", tipe: "line", kategori: "Infrastruktur", coords: [[-6.42, 110.92], [-6.425, 110.935], [-6.415, 110.955]] }
+        ];
+
+        let database = JSON.parse(localStorage.getItem('sigFinalData')) || defaultData;
+        let layersRef = {};
+        let currentFilter = 'all';
+
+        function renderMap() {
+            Object.values(layersRef).forEach(l => map.removeLayer(l));
+            layersRef = {};
+
+            database.forEach(item => {
+                let layer;
+                if (item.tipe === 'point') layer = L.marker(item.coords);
+                else if (item.tipe === 'line') layer = L.polyline(item.coords, { color: '#e67e22', weight: 4 });
+                else if (item.tipe === 'polygon') layer = L.polygon(item.coords, { color: '#27ae60', fillColor: '#2ecc71', fillOpacity: 0.5 });
+
+                if(layer) {
+                    layer.bindPopup(`<b>${item.nama}</b><br>${item.kategori}`);
+                    layer.addTo(map);
+                    layersRef[item.id] = layer;
+                }
+            });
+            updateSidebarList();
+        }
+
+        // List & Search Logic
+        window.updateSidebarList = function() {
+            const container = document.getElementById('listContainer');
+            container.innerHTML = '';
+            const keyword = document.getElementById('globalSearch').value.toLowerCase();
+
+            const filtered = database.filter(item => {
+                const matchType = currentFilter === 'all' ? true : item.tipe === currentFilter;
+                const matchName = item.nama.toLowerCase().includes(keyword);
+                return matchType && matchName;
+            });
+
+            filtered.forEach(item => {
+                const div = document.createElement('div');
+                div.className = `data-card type-${item.tipe}`;
+                div.innerHTML = `<div><b>${item.nama}</b><br><small>${item.kategori}</small></div>`;
+                div.onclick = () => {
+                    const l = layersRef[item.id];
+                    if(l.getBounds) map.fitBounds(l.getBounds());
+                    else { map.flyTo(l.getLatLng(), 17); l.openPopup(); }
+                };
+                container.appendChild(div);
+            });
+        };
+
+        window.setFilter = function(type, btn) {
+            currentFilter = type;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            updateSidebarList();
+        };
+
+        // Drawing Logic
+        let mode = null; let tempCoords = []; let tempLayer = null;
+        window.setMode = function(m) {
+            mode = m; tempCoords = [];
+            if(tempLayer) map.removeLayer(tempLayer);
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            if(mode) {
+                document.getElementById(mode === 'point' ? 'btnPoint' : mode === 'line' ? 'btnLine' : 'btnPoly').classList.add('active');
+                document.getElementById('drawingStatus').style.display = 'flex';
+                map.getContainer().style.cursor = 'crosshair';
+            } else {
+                document.getElementById('drawingStatus').style.display = 'none';
+                map.getContainer().style.cursor = 'grab';
+            }
+        };
+
+        map.on('click', (e) => {
+            if(!mode) return;
+            const ll = [e.latlng.lat, e.latlng.lng];
+            if(mode === 'point') { showSaveForm(ll, ll); setMode(null); }
+            else {
+                tempCoords.push(ll);
+                if(tempLayer) map.removeLayer(tempLayer);
+                tempLayer = (mode === 'line') ? L.polyline(tempCoords, {color:'red'}) : L.polygon(tempCoords, {color:'red'});
+                tempLayer.addTo(map);
+            }
+        });
+
+        window.finishDrawing = function() {
+            if(tempCoords.length < 2) return alert("Minimal 2 titik");
+            showSaveForm(tempCoords, tempCoords[tempCoords.length-1]);
+        };
+
+        function showSaveForm(dataCoords, anchor) {
+            map.tempData = dataCoords;
+            const content = `<div class="form-popup"><b>Simpan</b><input id="inputNama" placeholder="Nama"><select id="inputKat"><option>Umum</option><option>Infrastruktur</option><option>Lahan</option></select><button onclick="saveData()">SIMPAN</button></div>`;
+            L.popup().setLatLng(anchor).setContent(content).openOn(map);
+        }
+
+        window.saveData = function() {
+            const nama = document.getElementById('inputNama').value;
+            const kat = document.getElementById('inputKat').value;
+            if(!nama) return;
+            database.push({ id: Date.now(), nama, tipe: mode || (map.tempData.length > 2 ? 'polygon' : 'point'), kategori: kat, coords: map.tempData });
+            localStorage.setItem('sigFinalData', JSON.stringify(database));
+            map.closePopup(); if(tempLayer) map.removeLayer(tempLayer); setMode(null); renderMap();
+        };
+
+    </script>
+</body>
+</html>
